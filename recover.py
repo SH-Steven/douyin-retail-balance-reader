@@ -1,23 +1,19 @@
+import argparse
 import hashlib
 import os
 import tempfile
 import time
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as PWTimeout
 from playwright.sync_api import sync_playwright
 
 BASE = Path(__file__).resolve().parent
 ORGANIZATION = os.environ.get("RETAIL_ORGANIZATION", "").strip()
-if not ORGANIZATION:
-    raise SystemExit("请设置 RETAIL_ORGANIZATION 为要查询的组织全名")
 key = hashlib.sha256(ORGANIZATION.encode()).hexdigest()[:16]
 PROFILE = Path(tempfile.gettempdir()) / ("retail-readonly-" + key)
 OUTPUT = Path(os.environ.get("RETAIL_OUTPUT_DIR", str(BASE / "output"))).resolve() / key
 HOME = "https://jsls.jinritemai.com/mfa/homepage"
-OUTPUT.mkdir(parents=True, exist_ok=True)
-os.environ["RETAIL_OUTPUT_DIR"] = str(OUTPUT)
-os.environ["RETAIL_ORGANIZATION"] = ORGANIZATION
-os.chdir(OUTPUT)
 
 
 def current_organization(page):
@@ -51,6 +47,19 @@ def select_organization(page, expected=ORGANIZATION):
         top = page.locator("span.text-zelwvP").first
         if top.count():
             top.hover(timeout=2500)
+        parent = (
+            page.get_by_text("返回", exact=True)
+            .locator("..")
+            .get_by_text(expected, exact=True)
+            .first
+        )
+        if parent.is_visible():
+            parent.click(timeout=2500)
+            try:
+                top.filter(has_text=expected).wait_for(timeout=10000)
+            except PWTimeout:
+                pass
+            continue
         target = page.locator(".orgList-QPyGN5 .orgItem-c0rOfP").filter(
             has=page.get_by_text(expected, exact=True)
         )
@@ -96,7 +105,27 @@ def launch(pw, headless):
 
 
 def main():
+    import store_list
     from collect import run
+
+    parser = argparse.ArgumentParser(description="抖店小时达余额查询")
+    parser.add_argument(
+        "--stores", type=Path, help="按 CSV 指定门店 ID，不传则枚举正常营业门店"
+    )
+    args = parser.parse_args()
+    if not ORGANIZATION:
+        parser.error("请设置 RETAIL_ORGANIZATION 为要查询的组织全名")
+    try:
+        stores = store_list.load_list(args.stores) if args.stores else None
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    output = OUTPUT / store_list.batch_key(stores) if stores else OUTPUT
+    output.mkdir(parents=True, exist_ok=True)
+    os.environ["RETAIL_OUTPUT_DIR"] = str(output)
+    os.environ["RETAIL_ORGANIZATION"] = ORGANIZATION
+    os.chdir(output)
+    if stores:
+        print(f"指定 {len(stores)} 家门店，输出 {output / '指定门店余额.csv'}")
 
     with sync_playwright() as pw:
         for attempt in range(3):
@@ -110,8 +139,8 @@ def main():
                 context, page = launch(pw, headless=True)
                 try:
                     select_organization(page)
-                    print(f"无头复核通过：{ORGANIZATION}。输出目录：{OUTPUT}")
-                    run(page)
+                    print(f"无头复核通过：{ORGANIZATION}。输出目录：{output}")
+                    run(page, stores)
                     context.close()
                     return
                 except Exception:

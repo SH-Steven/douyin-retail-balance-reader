@@ -52,7 +52,7 @@ def dismiss(p):
 
 def menu(p):
     check(p)
-    tag = p.get_by_text("下级门店", exact=True)
+    tag = p.get_by_text("下级门店", exact=True).first
     expected = os.environ["RETAIL_ORGANIZATION"]
     for turn in range(3):
         if p.locator('[role="dialog"]:visible').count():
@@ -80,8 +80,12 @@ def menu(p):
             )
     if not tag.is_visible():
         raise RuntimeError("下级门店菜单不可见")
-    if not p.get_by_text(expected, exact=True).first.is_visible():
-        raise RuntimeError("组织不符：" + expected)
+    try:
+        p.get_by_text(expected, exact=True).filter(visible=True).first.wait_for(
+            timeout=2500
+        )
+    except PWTimeout as exc:
+        raise RuntimeError("组织不符：" + expected) from exc
 
 
 def discover(p):

@@ -4,12 +4,17 @@ import traceback
 from pathlib import Path
 
 
-def run(page):
+def run(page, stores=None):
     import worker
 
     while True:
         try:
-            importlib.reload(worker).collect(page)
+            if stores is None:
+                importlib.reload(worker).collect(page)
+            else:
+                import store_list
+
+                store_list.run(page, stores)
             return
         except Exception:
             with open("issues.log", "a", encoding="utf8") as f:

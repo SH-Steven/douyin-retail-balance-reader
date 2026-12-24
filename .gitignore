@@ -8,3 +8,6 @@
 !/recover.py
 !/retail_memory.py
 !/test_navigation.py
+!/store_list.py
+!/stores.example.csv
+!/test_store_list.py
