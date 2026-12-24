@@ -1,0 +1,10 @@
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/balances.py
+!/worker.py
+!/collect.py
+!/recover.py
+!/retail_memory.py
+!/test_navigation.py
